@@ -60,6 +60,7 @@ var GlobalDesc = Desc{
 	"check_dns_tcp":         "Additionally check whether udp_check_dns' host answers DNS over TCP. The result is advisory only: it is logged and shown per node, and never affects node selection.\nTurn it off to save the two extra probes per check_interval if dns.upstream uses https (DoH) or udp, where the legs cannot observe the real upstream anyway.",
 	"check_interval":        "Interval of connectivity check for TCP and UDP",
 	"check_tolerance":       "Group will switch node only when new_latency <= old_latency - tolerance.",
+	"health_strike":         "Feed real-traffic failures back into node selection: DNS forwarding failures (2 points), proxy dial errors and check_dns_tcp failures (1 point each) accumulate per node/network bucket in a 60s window; 3 points mark the bucket NOT ALIVE with exponential cooldown (30s doubling to 300s), probes cannot revive it during cooldown, and two consecutive probe successes after cooldown return it to the pool. Set false to restore probe-only judgment.",
 	"lan_interface":         "The LAN interface to bind. Use it if you want to proxy LAN.",
 	"wan_interface":         "The WAN interface to bind. Use it if you want to proxy localhost. Use \"auto\" to auto detect.",
 	"allow_insecure":        "Allow insecure TLS certificates. It is not recommended to turn it on unless you have to.",

@@ -32,7 +32,13 @@ type Global struct {
 	// feeds node selection. Set it false to skip the two extra probes per
 	// check_interval, which is the right choice when dns.upstream is DoH or
 	// udp:// and the legs would only consume quota.
-	CheckDnsTcp           bool          `mapstructure:"check_dns_tcp" default:"true"`
+	CheckDnsTcp bool `mapstructure:"check_dns_tcp" default:"true"`
+	// HealthStrike feeds real-traffic failures (DNS forwarding, proxy
+	// dial errors, check_dns_tcp probe failures) back into selection:
+	// per-bucket strike points in a 60s window, NOT ALIVE with
+	// exponential cooldown at threshold, no probe revival during
+	// cooldown. Default true; set false to restore probe-only judgment.
+	HealthStrike          bool          `mapstructure:"health_strike" default:"true"`
 	CheckInterval         time.Duration `mapstructure:"check_interval" default:"30s"`
 	CheckTolerance        time.Duration `mapstructure:"check_tolerance" default:"0"`
 	LanInterface          []string      `mapstructure:"lan_interface"`

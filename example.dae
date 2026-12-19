@@ -93,6 +93,11 @@ global {
     #check_dns_tcp: false
     check_dns_tcp: true
 
+    # Feed real-traffic failures back into selection (strike points per
+    # bucket in 60s, NOT ALIVE + exponential cooldown at 3 points).
+    # Set false to restore probe-only judgment.
+    health_strike: true
+
     check_interval: 30s
 
     # Group will switch node only when new_latency <= old_latency - tolerance.

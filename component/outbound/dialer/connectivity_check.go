@@ -1261,7 +1261,17 @@ func (d *Dialer) markUnavailableInternal(typ *NetworkType, force bool, isTraffic
 	if !force {
 		if isTraffic {
 			d.trafficFailCount[idx].Add(1)
-			if int(d.trafficFailCount[idx].Load()) < threshold {
+			if d.healthStrikeEnabled() {
+				points, reason := strikeWeight, "dial-error"
+				if typ.IsDns {
+					points, reason = strikeDnsWeight, "dns-forward-failure"
+				}
+				if d.addStrikeLocked(idx, typ, points, reason, time.Now()) {
+					alive = false
+				} else {
+					alive = collection.Alive.Load()
+				}
+			} else if int(d.trafficFailCount[idx].Load()) < threshold {
 				alive = collection.Alive.Load()
 			}
 		} else {
@@ -1305,16 +1315,29 @@ func (d *Dialer) markAvailable(typ *NetworkType, latency time.Duration) (collect
 	idx := typ.Index()
 	collection := d.collections[idx]
 
-	// Synthetic success resets failure counts.
 	d.failCount[idx] = 0
-	d.trafficFailCount[idx].Store(0)
+	revive := true
+	if d.healthStrikeEnabled() {
+		// Probe success must not erase real-traffic strikes, and must
+		// not revive a bucket in strike cooldown.
+		revive = d.strikeGateProbeSuccessLocked(idx, typ, time.Now())
+		if revive && !d.strikes[idx].strikeDead {
+			d.trafficFailCount[idx].Store(0)
+		}
+	} else {
+		// Synthetic success resets failure counts.
+		d.trafficFailCount[idx].Store(0)
+	}
 
 	collection.Latencies10.AppendLatency(latency)
 	avg, _ := collection.Latencies10.AvgLatency()
 	collection.MovingAverage = (collection.MovingAverage + latency) / 2
-	wasAlive := collection.Alive.Swap(true)
+	wasAlive := collection.Alive.Load()
+	if revive {
+		collection.Alive.Store(true)
+	}
 	update := collectionUpdate{
-		alive:             true,
+		alive:             revive || wasAlive,
 		movingAverage:     collection.MovingAverage,
 		aliveDialerGroups: d.snapshotAliveDialerGroupsLocked(collection),
 	}
@@ -1325,8 +1348,10 @@ func (d *Dialer) markAvailable(typ *NetworkType, latency time.Duration) (collect
 	// isRevival is true if we were dead.
 	// We no longer trigger recovery detection for explicit resuscitation probes on already-alive nodes
 	// to prevent "self-punishment" (unnecessary level increments).
-	isRevival := !wasAlive
-	d.NotifyHealthCheckResult(typ, true, isRevival)
+	isRevival := revive && !wasAlive
+	if revive {
+		d.NotifyHealthCheckResult(typ, true, isRevival)
+	}
 	if isRevival {
 		d.notifyAliveTransition(typ, true)
 	}
@@ -1421,6 +1446,11 @@ func (d *Dialer) ReportAvailableTraffic(typ *NetworkType) {
 	if d.trafficFailCount[idx].Load() != 0 {
 		d.trafficFailCount[idx].Store(0)
 	}
+	if d.healthStrikeEnabled() {
+		d.collectionFineMu.Lock()
+		d.clearStrikesOnTrafficSuccessLocked(idx)
+		d.collectionFineMu.Unlock()
+	}
 	if typ.L4Proto == consts.L4ProtoStr_UDP && typ.EffectiveUdpHealthDomain() == UdpHealthDomainData && !d.MustGetAlive(typ) {
 		d.informDialerGroupUpdate(d.markAvailableTraffic(typ))
 	}
@@ -1458,6 +1488,12 @@ func (d *Dialer) check(opts *CheckOption, isResuscitation bool, cycle *cycleResu
 	}
 	if opts.Advisory {
 		d.logAdvisoryProbeResult(opts, ok, err, bestLatency)
+		if !ok && err != nil && !stderrors.Is(err, ErrNoApplicableIP) &&
+			!stderrors.Is(err, errCheckOptionUnavailable) && !d.isLifecycleTeardownError(err) {
+			// check_dns_tcp votes: one strike point on the TCP bucket.
+			// No-op when health_strike is disabled (pure advisory).
+			d.ReportStrikeVote(opts.networkType, "check-dns-tcp-failure")
+		}
 		return ok, err
 	}
 	switch {

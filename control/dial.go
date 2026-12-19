@@ -270,6 +270,12 @@ func (c *ControlPlane) routeDial(ctx context.Context, p *proxyDialParam) (netpro
 				l4proto = res.SelectionNetworkTypeObj.L4Proto
 			}
 			notifyProxyDialerHealthCheck(res.Dialer, l4proto, err)
+			if res.SelectionNetworkTypeObj != nil {
+				// Real dial failure feeds strike judgment (1 point);
+				// canceled/closed errors are ignored inside.
+				res.Dialer.ReportUnavailable(res.SelectionNetworkTypeObj,
+					fmt.Errorf("proxy dial failed: %w", err))
+			}
 			c.noteOutboundDialError(res)
 			return nil, res, err
 		}

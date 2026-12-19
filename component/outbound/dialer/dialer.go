@@ -110,6 +110,9 @@ type Dialer struct {
 	failCount        [8]int
 	trafficFailCount [8]atomic.Int32
 
+	// strikes is guarded by collectionFineMu (health_strike.go).
+	strikes [8]strikeState
+
 	// reloadInheritedHealth defers the first health check after a warm reload.
 	// The replacement generation already has a usable health snapshot; running
 	// another cold-start probe immediately would amplify reload storms.
@@ -209,7 +212,10 @@ type GlobalOption struct {
 	// It is wired from global.check_dns_tcp, which defaults to true; a
 	// config.Global built literally rather than parsed takes the zero value
 	// and therefore skips them.
-	CheckDnsTcp   bool
+	CheckDnsTcp bool
+	// HealthStrike enables real-traffic strike judgment
+	// (global.health_strike, default true when parsed from config).
+	HealthStrike  bool
 	SoMarkFromDae uint32
 	Mptcp         bool
 	// TransportCacheNamespace isolates process-global transport caches
@@ -279,6 +285,7 @@ func NewGlobalOption(global *config.Global, log *logrus.Logger) *GlobalOption {
 		CheckInterval:           global.CheckInterval,
 		CheckTolerance:          global.CheckTolerance,
 		CheckDnsTcp:             global.CheckDnsTcp,
+		HealthStrike:            global.HealthStrike,
 		SoMarkFromDae:           soMarkFromDae,
 		Mptcp:                   global.Mptcp,
 		TransportCacheNamespace: newTransportCacheNamespace(),
