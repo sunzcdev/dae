@@ -1529,7 +1529,9 @@ func (d *Dialer) check(opts *CheckOption, isResuscitation bool, cycle *cycleResu
 			"avg_10":  avg.Truncate(time.Millisecond),
 			"mov_avg": update.movingAverage.Truncate(time.Millisecond),
 		}
-		if isResuscitation {
+		if isResuscitation && !update.alive {
+			d.Log.WithFields(fields).Infof("%s emergency probe ok but revival gated by health strike", strings.ToUpper(string(opts.networkType.L4Proto)))
+		} else if isResuscitation {
 			d.Log.WithFields(fields).Infof("%s resuscitated by emergency probe", strings.ToUpper(string(opts.networkType.L4Proto)))
 		} else {
 			d.Log.WithFields(fields).Debugln("Connectivity Check")

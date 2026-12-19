@@ -95,9 +95,16 @@ func (d *Dialer) addStrikeLocked(idx int, typ *NetworkType, points int, reason s
 		d.logStrike(typ, reason, total, 0, "Health strike accumulated")
 		return s.strikeDead && now.Before(s.cooldownUntil)
 	}
-	// Threshold reached: (re)enter cooldown. Repeated threshold hits
-	// while already cooling down escalate the level.
+	// Threshold reached: enter cooldown. Repeated hits during an
+	// active cooldown (concurrent dial burst) neither escalate the
+	// level nor extend the deadline; escalation happens only when
+	// the bucket dies again after serving a cooldown.
 	if s.strikeDead && now.Before(s.cooldownUntil) {
+		d.logStrike(typ, reason, total, time.Until(s.cooldownUntil).Round(time.Second),
+			"Health strike hit during cooldown; deadline unchanged")
+		return true
+	}
+	if s.strikeDead {
 		s.cooldownLevel++
 	}
 	cooldown := strikeCooldownForLevel(s.cooldownLevel)

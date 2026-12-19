@@ -284,3 +284,27 @@ func TestStrike_DivertSuccessKeepsBadLegStrikes(t *testing.T) {
 		t.Fatal("good leg must stay alive")
 	}
 }
+
+// Concurrent burst during cooldown must not escalate to max cooldown.
+func TestStrike_BurstDoesNotEscalateCooldown(t *testing.T) {
+	d := newStrikeTestDialer(t, "burst-node", true)
+	typ := tcp4DnsType()
+	d.markAvailable(typ, 200*time.Millisecond)
+	d.ReportUnavailable(typ, errEof)
+	d.ReportUnavailable(typ, errEof) // dead, 30s cooldown
+	d.collectionFineMu.Lock()
+	until := d.strikes[typ.Index()].cooldownUntil
+	level := d.strikes[typ.Index()].cooldownLevel
+	d.collectionFineMu.Unlock()
+	for range 10 {
+		d.ReportUnavailable(tcp4Type(), errEof)
+	}
+	d.collectionFineMu.Lock()
+	defer d.collectionFineMu.Unlock()
+	if !d.strikes[typ.Index()].cooldownUntil.Equal(until) {
+		t.Fatalf("burst extended cooldown: %v -> %v", until, d.strikes[typ.Index()].cooldownUntil)
+	}
+	if d.strikes[typ.Index()].cooldownLevel != level {
+		t.Fatalf("burst escalated level: %d -> %d", level, d.strikes[typ.Index()].cooldownLevel)
+	}
+}
