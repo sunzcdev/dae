@@ -308,3 +308,28 @@ func TestStrike_BurstDoesNotEscalateCooldown(t *testing.T) {
 		t.Fatalf("burst escalated level: %d -> %d", level, d.strikes[typ.Index()].cooldownLevel)
 	}
 }
+
+// Dying again after serving cooldown and returning to pool escalates.
+func TestStrike_RedeathAfterRevivalEscalates(t *testing.T) {
+	d := newStrikeTestDialer(t, "redeath-node", true)
+	typ := tcp4DnsType()
+	d.markAvailable(typ, 200*time.Millisecond)
+	d.ReportUnavailable(typ, errEof)
+	d.ReportUnavailable(typ, errEof) // dead level 0, 30s
+	d.collectionFineMu.Lock()
+	d.strikes[typ.Index()].cooldownUntil = time.Now().Add(-time.Second)
+	d.collectionFineMu.Unlock()
+	d.markAvailable(tcp4Type(), 180*time.Millisecond)
+	d.markAvailable(tcp4Type(), 180*time.Millisecond) // revived, level reset
+	if !d.MustGetAlive(typ) {
+		t.Fatal("setup: should be revived")
+	}
+	d.ReportUnavailable(typ, errEof)
+	d.ReportUnavailable(typ, errEof) // dead again
+	d.collectionFineMu.Lock()
+	defer d.collectionFineMu.Unlock()
+	remain := time.Until(d.strikes[typ.Index()].cooldownUntil)
+	if remain <= 55*time.Second || remain > 65*time.Second {
+		t.Fatalf("second death cooldown remain=%v, want ~60s (escalated one level)", remain)
+	}
+}

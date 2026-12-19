@@ -52,6 +52,7 @@ type strikeState struct {
 	cooldownUntil  time.Time
 	cooldownLevel  int
 	strikeDead     bool
+	cooldownServed bool
 	probeSuccesses int
 }
 
@@ -104,8 +105,9 @@ func (d *Dialer) addStrikeLocked(idx int, typ *NetworkType, points int, reason s
 			"Health strike hit during cooldown; deadline unchanged")
 		return true
 	}
-	if s.strikeDead {
+	if s.cooldownServed {
 		s.cooldownLevel++
+		s.cooldownServed = false
 	}
 	cooldown := strikeCooldownForLevel(s.cooldownLevel)
 	s.cooldownUntil = now.Add(cooldown)
@@ -152,11 +154,12 @@ func (d *Dialer) strikeGateProbeSuccessLocked(idx int, typ *NetworkType, now tim
 			"Health strike revival pending second consecutive probe success")
 		return false
 	}
-	// Return to pool: strikes and cooldown level reset.
+	// Return to pool: strikes reset. Cooldown level persists so a
+	// bucket that dies again after revival escalates one level.
 	s.events = nil
-	s.cooldownLevel = 0
 	s.cooldownUntil = time.Time{}
 	s.strikeDead = false
+	s.cooldownServed = true
 	s.probeSuccesses = 0
 	d.logStrike(typ, "revived", 0, 0, "Health strike cooldown over; bucket returned to pool")
 	return true
