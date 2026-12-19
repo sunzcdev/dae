@@ -333,3 +333,29 @@ func TestStrike_RedeathAfterRevivalEscalates(t *testing.T) {
 		t.Fatalf("second death cooldown remain=%v, want ~60s (escalated one level)", remain)
 	}
 }
+
+// Emergency resuscitation probe success during cooldown must not
+// revive the bucket (production 2026-12-19 20:13:35 log pair).
+func TestStrike_EmergencyProbeDoesNotReviveInCooldown(t *testing.T) {
+	d := newStrikeTestDialer(t, "emergency-node", true)
+	typ := tcp4DnsType()
+	d.markAvailable(typ, 200*time.Millisecond)
+	d.ReportUnavailable(typ, errEof)
+	d.ReportUnavailable(typ, errEof)
+	if d.MustGetAlive(typ) {
+		t.Fatal("setup: bucket should be dead")
+	}
+	opts := &CheckOption{
+		networkType: tcp4Type(),
+		CheckFunc: func(ctx context.Context, typ *NetworkType) (bool, error) {
+			return true, nil
+		},
+	}
+	ok, err := d.check(opts, true, nil)
+	if !ok || err != nil {
+		t.Fatalf("emergency probe itself should succeed: ok=%v err=%v", ok, err)
+	}
+	if d.MustGetAlive(tcp4Type()) {
+		t.Fatal("emergency probe revived bucket during cooldown")
+	}
+}
