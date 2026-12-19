@@ -255,3 +255,32 @@ func TestStrike_LogFields(t *testing.T) {
 	}
 	t.Logf("sample strike log:\n%s", out)
 }
+
+// Penalty-period divert: queries succeed via another leg; the bad
+// leg's strikes must not be cleared by the other leg's success, and
+// no new SERVFAIL is produced on the bad leg.
+func TestStrike_DivertSuccessKeepsBadLegStrikes(t *testing.T) {
+	bad := newStrikeTestDialer(t, "bad-leg", true)
+	good := newStrikeTestDialer(t, "good-leg", true)
+	typ := tcp4DnsType()
+	bad.markAvailable(typ, 200*time.Millisecond)
+	good.markAvailable(typ, 200*time.Millisecond)
+	bad.ReportUnavailable(typ, errEof) // SERVFAIL=1, 2 points
+	// Diverted queries succeed on the good leg.
+	good.ReportAvailableTraffic(typ)
+	good.markAvailable(tcp4Type(), 190*time.Millisecond)
+	if got := strikePoints(bad, typ); got != 2 {
+		t.Fatalf("divert success cleared bad leg strikes: %d, want 2", got)
+	}
+	if !bad.MustGetAlive(typ) {
+		t.Fatal("bad leg alone at 2 points should stay alive")
+	}
+	// Vote completes the kill without another SERVFAIL.
+	bad.ReportStrikeVote(tcp4Type(), "check-dns-tcp-failure")
+	if bad.MustGetAlive(typ) {
+		t.Fatal("vote should kill bad leg at 3 points")
+	}
+	if !good.MustGetAlive(typ) {
+		t.Fatal("good leg must stay alive")
+	}
+}
