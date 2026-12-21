@@ -129,6 +129,10 @@ func (d *Dialer) logStrike(typ *NetworkType, reason string, points int, cooldown
 	if cooldown > 0 {
 		fields["cooldown"] = cooldown.String()
 	}
+	if typ.IpVersion == "6" && cooldown == 0 {
+		d.Log.WithFields(fields).Debugln(msg)
+		return
+	}
 	d.Log.WithFields(fields).Infoln(msg)
 }
 

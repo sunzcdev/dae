@@ -36,7 +36,15 @@ func NewLatenciesN(n int) *LatenciesN {
 // failed or timeout situation is recommended.
 //
 // It is thread-safe.
+// LatencySampleCap bounds one probe sample's contribution to the
+// average: intermittent ~3.2s UDP timeout samples otherwise swing
+// avg10 by ~300ms each and drive selection flips (family.3).
+const LatencySampleCap = time.Second
+
 func (ln *LatenciesN) AppendLatency(l time.Duration) {
+	if l > LatencySampleCap {
+		l = LatencySampleCap
+	}
 	ln.mu.Lock()
 	defer ln.mu.Unlock()
 

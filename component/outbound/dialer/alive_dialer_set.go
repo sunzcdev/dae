@@ -470,7 +470,7 @@ func (a *AliveDialerSet) NotifyLatencyChange(dialer *Dialer, alive bool) {
 				if !alive {
 					a.minLatency.dialer = nil
 				}
-				a.calcMinLatency()
+				a.calcMinLatencyAnchored(bakOldMinSortingLatency)
 				// Now `a.minLatency.dialer` will be nil if there is no alive dialer.
 			}
 		}
@@ -577,6 +577,10 @@ func (a *AliveDialerSet) NotifyLatencyChange(dialer *Dialer, alive bool) {
 }
 
 func (a *AliveDialerSet) calcMinLatency() {
+	a.calcMinLatencyAnchored(a.minLatency.sortingLatency)
+}
+
+func (a *AliveDialerSet) calcMinLatencyAnchored(anchor time.Duration) {
 	var minLatency = time.Hour
 	var minDialer *Dialer
 	for i := range a.aliveEntries {
@@ -590,7 +594,7 @@ func (a *AliveDialerSet) calcMinLatency() {
 		a.minLatency.dialer = minDialer
 	} else if minDialer != nil &&
 		minLatency <= a.minLatency.sortingLatency &&
-		(a.minLatency.sortingLatency < a.tolerance || minLatency <= a.minLatency.sortingLatency-a.tolerance) {
+		(anchor < a.tolerance || minLatency <= anchor-a.tolerance) {
 		a.minLatency.sortingLatency = minLatency
 		a.minLatency.dialer = minDialer
 	}

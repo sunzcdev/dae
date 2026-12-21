@@ -93,6 +93,11 @@ func TestBestDialerChangeLogsOneInfoLineAndTableAtDebug(t *testing.T) {
 	// the best again. appendLatencyLocked keeps the collection lock discipline
 	// the render depends on.
 	appendLatencyLocked(d2, networkType, 500*time.Millisecond)
+	// Family patch: tolerance anchors to pre-jump incumbent, so the
+	// first jump cycle holds; sustained badness flips next cycle.
+	set.NotifyLatencyChange(d2, true)
+	hook.Reset()
+	appendLatencyLocked(d2, networkType, 600*time.Millisecond)
 	set.NotifyLatencyChange(d2, true)
 
 	debugTables = 0

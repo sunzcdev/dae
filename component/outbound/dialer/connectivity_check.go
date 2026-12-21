@@ -1329,6 +1329,12 @@ func (d *Dialer) markAvailable(typ *NetworkType, latency time.Duration) (collect
 		d.trafficFailCount[idx].Store(0)
 	}
 
+	if latency > LatencySampleCap && d.Log != nil {
+		d.Log.WithFields(logrus.Fields{
+			"network": typ.String(), "node": d.property.Name,
+			"sample": latency.String(), "cap": LatencySampleCap.String(),
+		}).Debugln("Probe latency sample capped for avg10")
+	}
 	collection.Latencies10.AppendLatency(latency)
 	avg, _ := collection.Latencies10.AvgLatency()
 	collection.MovingAverage = (collection.MovingAverage + latency) / 2
